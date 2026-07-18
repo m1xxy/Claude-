@@ -1,0 +1,1156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>NetFilla - Premium Cinematic</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap');
+        :root { --primary-red: #E50914; --bg-black: #000000; --glass-bg: rgba(15, 15, 15, 0.6); --glass-border: rgba(255, 255, 255, 0.08); --accent-gold: #E5B94E; --deep-crimson: #4a0207; }
+        body, html { margin: 0; padding: 0; width: 100%; height: 100%; font-family: 'Outfit', sans-serif; background-color: var(--bg-black); background-image: radial-gradient(ellipse 120% 60% at 50% -10%, rgba(74,2,7,0.45) 0%, rgba(0,0,0,0) 55%), radial-gradient(ellipse 90% 50% at 100% 100%, rgba(20,10,0,0.35) 0%, rgba(0,0,0,0) 60%); color: #ffffff; overflow: hidden; -webkit-font-smoothing: antialiased; position: relative; }
+
+        /* Cinematic film-grain atmosphere, disabled under reduced-motion */
+        body::before { content: ""; position: fixed; inset: 0; z-index: 9999; pointer-events: none; opacity: 0.045; mix-blend-mode: overlay; background-image: url("data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+
+        /* Ambient cursor glow (desktop only, added via JS) */
+        #cursor-glow { position: fixed; top: 0; left: 0; width: 380px; height: 380px; border-radius: 50%; pointer-events: none; z-index: 9998; transform: translate(-50%, -50%); background: radial-gradient(circle, rgba(229,9,20,0.10) 0%, rgba(229,9,20,0) 70%); transition: opacity 0.3s ease; opacity: 0; will-change: transform; }
+
+        @media (prefers-reduced-motion: reduce) {
+            body::before, #cursor-glow { display: none !important; }
+            *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; }
+        }
+        
+        /* Universal Hide Scrollbar */
+        ::-webkit-scrollbar { width: 0px; height: 0px; background: transparent; display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        * { -webkit-tap-highlight-color: transparent; }
+        
+        #main-app { display: flex; flex-direction: column; width: 100%; height: 100dvh; position: relative; }
+        
+        .app-view { display: none; flex: 1; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; padding-top: 80px; padding-bottom: 100px; width: 100%; }
+        .app-view.active { display: block; animation: fadeInView 0.4s cubic-bezier(0.16, 1, 0.3, 1); }
+        
+        .glass-panel { background: linear-gradient(to bottom, rgba(0,0,0,0.95) 0%, rgba(0,0,0,0) 100%); }
+        .glass-nav { background: rgba(10, 10, 10, 0.85); backdrop-filter: blur(30px); -webkit-backdrop-filter: blur(30px); border-top: 1px solid var(--glass-border); position: absolute; bottom: 0; left: 0; right: 0; }
+        .pt-safe { padding-top: env(safe-area-inset-top, 15px); } .pb-safe { padding-bottom: env(safe-area-inset-bottom, 20px); }
+        
+        .card-grid-3d { perspective: 1200px; }
+        .movie-card { position: relative; border-radius: 10px; overflow: hidden; transition: transform 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275), box-shadow 0.5s ease; box-shadow: 0 4px 15px rgba(0,0,0,0.5); background: #111; transform-style: preserve-3d; will-change: transform; }
+        @media (hover: hover) {
+            .movie-card:hover { transform: perspective(900px) rotateX(var(--ry, 0deg)) rotateY(var(--rx, 0deg)) scale3d(1.08, 1.08, 1.08); z-index: 10; box-shadow: 0 20px 45px rgba(0,0,0,0.85), 0 0 24px -6px var(--rim-color, rgba(229,9,20,0.55)); }
+            .movie-card:hover .card-overlay { opacity: 1; }
+            .movie-card::after { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; background: linear-gradient(135deg, var(--rim-color, rgba(229,9,20,0.6)), transparent 40%, transparent 60%, var(--rim-color, rgba(229,9,20,0.6))); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; opacity: 0; transition: opacity 0.4s ease; pointer-events: none; }
+            .movie-card:hover::after { opacity: 1; }
+        }
+        .movie-card:active { transform: scale(0.95); filter: brightness(0.7); }
+        .card-overlay { position: absolute; inset: 0; background: linear-gradient(to top, rgba(0,0,0,0.95) 0%, transparent 60%); opacity: 0; transition: opacity 0.3s ease; display: flex; align-items: flex-end; padding: 10px; }
+        .rating-pill { position: absolute; top: 8px; right: 8px; display: flex; align-items: center; gap: 3px; background: rgba(10,10,10,0.55); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border: 1px solid rgba(255,255,255,0.12); border-radius: 999px; padding: 3px 7px; font-size: 10px; font-weight: 700; color: var(--accent-gold); box-shadow: 0 2px 8px rgba(0,0,0,0.4); }
+        .img-skeleton { background: linear-gradient(100deg, #0d0d0d 30%, #1c1c1c 50%, #0d0d0d 70%); background-size: 200% 100%; animation: shimmer 1.4s ease-in-out infinite; }
+        .img-skeleton.loaded { animation: none; background: none; }
+        @keyframes shimmer { 0% { background-position: 150% 0; } 100% { background-position: -50% 0; } }
+        .card-stagger { opacity: 0; transform: translateY(18px) scale(0.97); transition: opacity 0.55s cubic-bezier(0.16,1,0.3,1), transform 0.55s cubic-bezier(0.16,1,0.3,1); }
+        .card-stagger.card-in { opacity: 1; transform: translateY(0) scale(1); }
+        
+        .category-btn { white-space: nowrap; transition: all 0.3s ease; background: rgba(255,255,255,0.05); color: #aaa; border: 1px solid rgba(255,255,255,0.1); backdrop-filter: blur(10px); }
+        .category-btn.active { background-color: #fff; color: #000; font-weight: 700; border-color: #fff; box-shadow: 0 0 15px rgba(255,255,255,0.3); }
+        
+        .nav-item { transition: all 0.3s ease; cursor: pointer; color: #666; position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; width: 20%; }
+        .nav-item.active { color: #fff; transform: translateY(-2px); }
+        .nav-item.active::after { content: ''; position: absolute; top: -8px; left: 50%; transform: translateX(-50%); width: 4px; height: 4px; border-radius: 50%; background: var(--primary-red); box-shadow: 0 0 8px var(--primary-red); }
+        
+        .search-box { background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); backdrop-filter: blur(15px); transition: all 0.3s ease; }
+        .search-box:focus-within { background: rgba(255,255,255,0.1); border-color: rgba(255,255,255,0.3); box-shadow: 0 0 20px rgba(255,255,255,0.05); }
+        
+        .hero-gradient { background: linear-gradient(to top, #000000 0%, transparent 50%, rgba(0,0,0,0.4) 100%), radial-gradient(ellipse 80% 60% at 50% 40%, transparent 40%, rgba(0,0,0,0.55) 100%); }
+        .hero-img { transition: opacity 1s ease-in-out; }
+        .brand-glow { background: linear-gradient(90deg, #E50914, var(--accent-gold), #E50914); background-size: 200% auto; -webkit-background-clip: text; background-clip: text; color: transparent; animation: brandShift 6s ease-in-out infinite; }
+        @keyframes brandShift { 0%, 100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
+        .btn-3d { transition: transform 0.15s ease, box-shadow 0.15s ease; }
+        .btn-3d:active { transform: translateY(2px) scale(0.97) !important; box-shadow: inset 0 3px 10px rgba(0,0,0,0.45) !important; }
+        .glass-nav.nav-scrolled { background: rgba(6, 6, 6, 0.94); backdrop-filter: blur(40px); -webkit-backdrop-filter: blur(40px); }
+        #app-header.nav-scrolled { background: linear-gradient(to bottom, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0.6) 100%); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); box-shadow: 0 8px 25px rgba(0,0,0,0.4); }
+        .auth-input { background: rgba(25,25,25,0.8); border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; color: white; padding: 16px 20px; width: 100%; outline: none; transition: all 0.3s ease; }
+        .auth-input:focus { background: rgba(35,35,35,1); border-color: var(--primary-red); box-shadow: 0 0 15px rgba(229, 9, 20, 0.2); }
+        button:disabled { opacity: 0.5; cursor: not-allowed; }
+        
+        @keyframes fadeInView { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes scaleUp { from { transform: scale(0.95); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+        .animate-scale-up { animation: scaleUp 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+        
+        select { -webkit-appearance: none; appearance: none; background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e"); background-repeat: no-repeat; background-position: right 12px center; background-size: 16px; }
+        select option { background: #111; color: #fff; }
+        .btn-glow { box-shadow: 0 0 20px rgba(255,255,255,0.15); transition: box-shadow 0.3s ease, transform 0.15s ease; } .btn-glow:hover { box-shadow: 0 0 30px rgba(255,255,255,0.3); } .btn-glow:active { box-shadow: inset 0 3px 10px rgba(0,0,0,0.3); }
+        .btn-glow-red { box-shadow: 0 0 20px rgba(229, 9, 20, 0.4); transition: box-shadow 0.3s ease, transform 0.15s ease; } .btn-glow-red:hover { box-shadow: 0 0 30px rgba(229, 9, 20, 0.6); } .btn-glow-red:active { box-shadow: inset 0 3px 12px rgba(0,0,0,0.45); }
+
+        .toggle-checkbox:checked { right: 0; border-color: #4f46e5; }
+        .toggle-checkbox:checked + .toggle-label { background-color: #4f46e5; }
+        .toggle-checkbox { right: 0; z-index: 1; border-color: #e2e8f0; transition: all 0.3s; }
+        .toggle-label { width: 3.25rem; height: 1.75rem; background-color: #cbd5e1; border-radius: 9999px; transition: all 0.3s; }
+        .toggle-dot { top: 0.125rem; left: 0.125rem; width: 1.5rem; height: 1.5rem; background-color: white; border-radius: 50%; transition: all 0.3s; box-shadow: 0 2px 4px rgba(0,0,0,0.2); display: flex; align-items: center; justify-content: center;}
+        .toggle-checkbox:checked ~ .toggle-dot { transform: translateX(1.5rem); }
+    </style>
+</head>
+<body>
+    <!-- 3D INTRO CINEMATIC -->
+    <div id="intro-screen" class="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#000]">
+        <div id="canvas-container" class="absolute inset-0 z-0"></div>
+        <div class="relative z-10 flex flex-col items-center text-center px-6 w-full max-w-md mt-10">
+            <div class="flex items-center justify-center mb-4">
+                <svg width="60" height="60" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M4 4L9 20L15 4L20 20" stroke="#E50914" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" class="drop-shadow-[0_0_15px_rgba(229,9,20,0.8)]"/>
+                </svg>
+            </div>
+            <h1 id="intro-title" class="text-6xl md:text-8xl font-black mb-2 tracking-tighter brand-glow uppercase drop-shadow-[0_0_30px_rgba(229,9,20,0.6)]">NetFilla</h1>
+            <p id="intro-subtitle" class="text-gray-400 font-medium text-sm md:text-lg mb-10 tracking-widest uppercase text-shadow-sm">The Premium Experience</p>
+            <button id="enter-btn" class="w-full py-4 bg-[#E50914] btn-glow-red text-white font-bold rounded-lg text-lg hover:scale-[1.02] active:scale-95 transition-all flex justify-center items-center gap-3">
+                ENTER STUDIO <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
+            </button>
+        </div>
+    </div>
+
+    <!-- CUSTOM ALERT -->
+    <div id="custom-alert" class="hidden fixed inset-0 z-[800] bg-black/80 backdrop-blur-xl flex-col items-center justify-center px-4">
+        <div class="bg-[#111] border border-white/10 rounded-2xl p-8 w-full max-w-sm text-center shadow-2xl transform scale-95 opacity-0 transition-all duration-200" id="custom-alert-box">
+            <div id="custom-alert-icon" class="w-16 h-16 mx-auto rounded-full flex items-center justify-center mb-5">
+                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
+            </div>
+            <h2 id="custom-alert-title" class="text-2xl font-bold text-white mb-2 tracking-tight">Title</h2>
+            <p id="custom-alert-message" class="text-gray-400 text-sm mb-8 leading-relaxed">Message.</p>
+            <button onclick="closeCustomAlert()" class="w-full bg-white/10 hover:bg-white/20 text-white py-3.5 rounded-xl font-bold active:scale-95 transition-all text-base">DISMISS</button>
+        </div>
+    </div>
+
+    <!-- AUTH SCREEN -->
+    <div id="auth-screen" class="hidden fixed inset-0 z-[90] bg-black flex flex-col pt-safe overflow-y-auto">
+        <div class="absolute inset-0 bg-gradient-to-br from-[rgba(229,9,20,0.15)] to-black opacity-50 pointer-events-none"></div>
+        <div class="flex items-center justify-between px-6 py-6 mt-10 relative z-10">
+            <div class="flex items-center gap-2">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M4 4L9 20L15 4L20 20" stroke="#E50914" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <h1 class="text-2xl font-black tracking-tighter text-[#E50914]">NETFILLA</h1>
+            </div>
+        </div>
+        <div class="flex-grow flex flex-col justify-center px-8 pb-10 relative z-10">
+            <h2 id="auth-title" class="text-4xl font-black mb-2 text-white tracking-tight">Sign In</h2>
+            <p class="text-gray-400 mb-8 text-sm">Enter your credentials to continue.</p>
+            <form id="auth-form" class="flex flex-col gap-4">
+                <input type="text" id="auth-fullname" placeholder="Full Name" class="auth-input hidden">
+                <input type="email" id="auth-email" placeholder="Email address" class="auth-input" required>
+                <input type="password" id="auth-password" placeholder="Password" class="auth-input" required minlength="6">
+                <button type="submit" id="auth-btn" class="mt-6 w-full py-4 bg-[#E50914] btn-glow-red text-white font-bold rounded-lg text-base active:scale-95 transition-all">Sign In</button>
+            </form>
+            <p class="text-gray-500 mt-10 text-sm font-medium text-center"><span id="auth-toggle-text">New to NetFilla?</span> <a href="#" id="auth-toggle-link" class="text-white font-bold hover:text-[#E50914]">Sign up now.</a></p>
+        </div>
+    </div>
+
+    <!-- PROFILE GATE (WHO'S WATCHING) -->
+    <div id="profile-gate" class="hidden fixed inset-0 z-[85] bg-[#050505] flex-col items-center justify-center pt-safe pb-10 overflow-y-auto">
+        <h1 class="text-3xl md:text-5xl font-black text-white mb-10 tracking-tight mt-10">Who's watching?</h1>
+        <div class="flex flex-wrap gap-8 justify-center items-start px-6 max-w-2xl" id="gate-profiles-container">
+            <!-- Populated via JS -->
+        </div>
+    </div>
+
+    <!-- PIN VERIFY MODAL -->
+    <div id="pin-verify-modal" class="hidden fixed inset-0 z-[150] bg-black/80 backdrop-blur-md flex-col items-center justify-center px-4">
+        <div class="bg-[#111] border border-white/10 rounded-2xl p-6 w-full max-w-[320px] text-center shadow-2xl relative">
+            <button onclick="closePinVerify()" class="absolute top-4 right-4 text-gray-400 hover:text-white"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
+            <h2 class="text-xl font-bold text-white mb-2">Profile Locked</h2>
+            <p class="text-gray-400 text-sm mb-6">Enter your 4-digit PIN</p>
+            <input type="password" id="verify-profile-pin" maxlength="4" placeholder="----" class="w-full bg-[#222] border border-white/10 text-center text-white py-3 rounded-xl mb-4 text-xl tracking-widest outline-none focus:border-[#E50914]">
+            <button onclick="submitPinVerify()" class="w-full bg-white text-black py-3 rounded-xl font-bold">Enter</button>
+        </div>
+    </div>
+
+    <!-- EDIT/ADD PROFILE MODAL -->
+    <div id="edit-profile-modal" class="hidden fixed inset-0 z-[200] bg-black/90 backdrop-blur-md flex-col items-center justify-center px-4">
+        <div class="bg-[#111] border border-white/10 rounded-2xl p-6 w-full max-w-[350px] shadow-2xl relative">
+            <button onclick="closeEditProfile()" class="absolute top-4 right-4 text-gray-400 hover:text-white"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
+            <h2 class="text-2xl font-bold text-white mb-6 text-center" id="edit-profile-title">Edit Profile</h2>
+            
+            <div class="flex justify-center mb-6 relative group cursor-pointer w-fit mx-auto" onclick="openAvatarSelector(true)">
+                <img id="edit-profile-avatar-preview" src="" class="w-24 h-24 rounded-lg object-cover border-2 border-white/20">
+                <div class="absolute inset-0 bg-black/60 rounded-lg flex items-center justify-center opacity-0 group-hover:opacity-100 transition">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
+                </div>
+            </div>
+
+            <div class="space-y-4">
+                <div>
+                    <label class="text-xs text-gray-400 font-bold uppercase mb-1 block">Profile Name</label>
+                    <input type="text" id="edit-profile-name" class="w-full bg-[#222] border border-white/10 text-white px-4 py-3 rounded-xl outline-none focus:border-white">
+                </div>
+                <div>
+                    <label class="text-xs text-gray-400 font-bold uppercase mb-1 block">Profile PIN Lock</label>
+                    <input type="password" id="edit-profile-pin" maxlength="4" placeholder="4-Digit PIN (Blank = None)" class="w-full bg-[#222] border border-white/10 text-white px-4 py-3 rounded-xl outline-none focus:border-white tracking-widest">
+                </div>
+            </div>
+
+            <div class="mt-8 flex flex-col gap-3">
+                <button onclick="saveEditedProfile()" class="w-full bg-white text-black py-3 rounded-xl font-bold">Save Profile</button>
+                <button onclick="deleteEditedProfile()" id="delete-profile-btn" class="w-full border border-red-500/50 text-red-500 py-3 rounded-xl font-bold hover:bg-red-500/10 hidden">Delete Profile</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MAIN APP -->
+    <div id="main-app" class="hidden">
+        <!-- GLOBAL HEADER (FIXED TOP) -->
+        <header class="glass-panel fixed top-0 w-full pt-safe z-50 h-[80px] flex items-center justify-between px-5 pointer-events-none transition-all duration-300" id="app-header">
+            <div class="flex items-center gap-2 pointer-events-auto">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M4 4L9 20L15 4L20 20" stroke="#E50914" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" class="drop-shadow-[0_0_10px_rgba(229,9,20,0.5)]"/>
+                </svg>
+                <h1 class="text-2xl font-black tracking-tighter brand-glow drop-shadow-2xl">NETFILLA</h1>
+            </div>
+            <button onclick="switchTab('search')" class="pointer-events-auto p-2 text-white active:scale-95">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+            </button>
+        </header>
+
+        <!-- VIEWS -->
+        <!-- 1. HOME (TRENDING) -->
+        <main id="view-home" class="app-view active scroll-smooth relative">
+            <div class="relative w-full aspect-[4/5] md:aspect-[21/9] bg-[#050505] overflow-hidden group mt-[-80px]"> <!-- Counteracts app-view padding to bleed image behind header -->
+                <img id="home-hero-img" src="" class="w-full h-full object-cover opacity-70 hero-img transform group-hover:scale-105 transition-transform duration-[10s]">
+                <div class="absolute inset-0 hero-gradient"></div>
+                <div class="absolute bottom-10 left-0 w-full px-6 flex flex-col items-center text-center">
+                    <span class="bg-black/50 text-white/80 text-[10px] uppercase tracking-[0.2em] font-bold px-3 py-1 rounded-full border border-white/10 backdrop-blur mb-3">Trending Now</span>
+                    <h2 id="home-hero-title" class="text-4xl md:text-6xl font-black mb-6 text-white drop-shadow-[0_5px_15px_rgba(0,0,0,0.8)]">Loading...</h2>
+                    <div class="flex gap-4 w-full max-w-md justify-center">
+                        <button onclick="playHeroMovie('home')" class="flex-1 bg-white btn-glow text-black py-3 rounded-lg font-bold flex items-center justify-center gap-2 active:scale-95 text-sm"><svg width="20" height="20" viewBox="0 0 24 24" fill="black"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg> Play</button>
+                        <button onclick="saveHeroMovie('home')" class="flex-1 bg-[rgba(30,30,30,0.6)] border border-white/10 text-white py-3 rounded-lg font-bold flex items-center justify-center gap-2 active:scale-95 text-sm backdrop-blur-md"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"></path></svg> Add to Favourites</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- CONTINUE WATCHING -->
+            <div id="continue-watching-container" class="hidden px-5 pt-8 pb-2">
+                <h2 class="text-xl font-bold mb-4 text-white flex items-center gap-2"><div class="w-1.5 h-5 bg-[#E50914] rounded-full"></div> Continue Watching</h2>
+                <div id="history-grid" class="card-grid-3d flex gap-3 overflow-x-auto pb-4 no-scrollbar">
+                    <!-- Populated via JS -->
+                </div>
+            </div>
+
+            <div class="px-5">
+                <h2 class="text-xl font-bold mb-4 mt-6 text-white flex items-center gap-2"><div class="w-1.5 h-5 bg-[#E50914] rounded-full"></div> Trending Movies & Series</h2>
+                <div id="home-grid" class="card-grid-3d grid grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3 pb-6"></div>
+            </div>
+        </main>
+
+        <!-- 2. MOVIES -->
+        <main id="view-movies" class="app-view scroll-smooth relative">
+            <div class="px-5 pt-4 pb-2">
+                <h1 class="text-3xl font-black text-white tracking-tight">Movies</h1>
+            </div>
+            <!-- SCROLLING TABS (No longer fixed) -->
+            <div class="w-full overflow-x-auto flex gap-2.5 px-5 pb-4 mb-2 no-scrollbar">
+                <button onclick="fetchCategory('hollywood', this, 'movies')" class="category-btn active px-5 py-2.5 rounded-full text-[13px]">Hollywood</button>
+                <button onclick="fetchCategory('bollywood', this, 'movies')" class="category-btn px-5 py-2.5 rounded-full text-[13px]">Bollywood</button>
+                <button onclick="fetchCategory('pakistani', this, 'movies')" class="category-btn px-5 py-2.5 rounded-full text-[13px]">Pakistani</button>
+                <button onclick="fetchCategory('korean', this, 'movies')" class="category-btn px-5 py-2.5 rounded-full text-[13px]">Korean</button>
+                <button onclick="fetchCategory('indonesian', this, 'movies')" class="category-btn px-5 py-2.5 rounded-full text-[13px]">Indonesian</button>
+                <button onclick="fetchCategory('southindian', this, 'movies')" class="category-btn px-5 py-2.5 rounded-full text-[13px]">South Indian</button>
+                <button onclick="fetchCategory('action', this, 'movies')" class="category-btn px-5 py-2.5 rounded-full text-[13px]">Action</button>
+            </div>
+            
+            <div class="px-5">
+                <h2 id="movies-title" class="text-xl font-bold mb-4 text-white flex items-center gap-2"><div class="w-1.5 h-5 bg-[#E50914] rounded-full"></div> Hollywood</h2>
+                <div id="movies-grid" class="card-grid-3d grid grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3 pb-6"></div>
+            </div>
+        </main>
+
+        <!-- 3. SERIES -->
+        <main id="view-series" class="app-view scroll-smooth relative">
+            <div class="px-5 pt-4 pb-2">
+                <h1 class="text-3xl font-black text-white tracking-tight">Web Series</h1>
+            </div>
+            <!-- SCROLLING TABS WITH NETWORKS (No longer fixed) -->
+            <div class="w-full overflow-x-auto flex gap-2.5 px-5 pb-4 mb-2 no-scrollbar">
+                <button onclick="fetchCategory('seriesTrending', this, 'series')" class="category-btn active px-5 py-2.5 rounded-full text-[13px]">Trending</button>
+                <button onclick="fetchCategory('seriesNetflix', this, 'series')" class="category-btn px-5 py-2.5 rounded-full text-[13px]">Netflix</button>
+                <button onclick="fetchCategory('seriesPrime', this, 'series')" class="category-btn px-5 py-2.5 rounded-full text-[13px]">Prime Video</button>
+                <button onclick="fetchCategory('seriesDisney', this, 'series')" class="category-btn px-5 py-2.5 rounded-full text-[13px]">Disney+</button>
+                <button onclick="fetchCategory('seriesHBO', this, 'series')" class="category-btn px-5 py-2.5 rounded-full text-[13px]">HBO Max</button>
+                <button onclick="fetchCategory('seriesApple', this, 'series')" class="category-btn px-5 py-2.5 rounded-full text-[13px]">Apple TV+</button>
+                <button onclick="fetchCategory('seriesHulu', this, 'series')" class="category-btn px-5 py-2.5 rounded-full text-[13px]">Hulu</button>
+            </div>
+            
+            <div class="px-5">
+                <h2 id="series-title" class="text-xl font-bold mb-4 text-white flex items-center gap-2"><div class="w-1.5 h-5 bg-[#E50914] rounded-full"></div> Trending Series</h2>
+                <div id="series-grid" class="card-grid-3d grid grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3 pb-6"></div>
+            </div>
+        </main>
+
+        <!-- 4. FAVOURITES -->
+        <main id="view-favourites" class="app-view px-5 pt-[100px]">
+            <h1 class="text-3xl font-black mb-6 text-white tracking-tight flex items-center gap-3">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#E50914" stroke-width="2.5"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg>
+                My Favourites
+            </h1>
+            <div id="favourites-grid" class="card-grid-3d grid grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3 pb-10"></div>
+            <button onclick="clearFavourites()" class="w-full py-3 mt-6 border border-white/10 text-gray-400 rounded-xl hover:text-white hover:bg-white/5 active:scale-95 transition font-bold text-sm">Clear Favourites</button>
+        </main>
+
+        <!-- SEARCH -->
+        <main id="view-search" class="app-view relative">
+            <div class="sticky top-0 left-0 w-full z-40 bg-[rgba(0,0,0,0.95)] backdrop-blur-xl pt-safe px-5 pb-4 border-b border-white/5 shadow-2xl">
+                <div class="flex items-center gap-3 mb-4 mt-2">
+                    <button onclick="switchTab('home')" class="text-white p-2 bg-white/10 rounded-full active:scale-95"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"></polyline></svg></button>
+                    <div class="search-box flex-1 flex items-center rounded-xl px-4 py-3.5 shadow-inner">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#8c8c8c" stroke-width="2.5"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                        <input type="text" id="search-input" placeholder="Search movies, TV shows..." class="bg-transparent border-none outline-none text-white text-[15px] w-full ml-3 placeholder-gray-500 font-medium">
+                    </div>
+                </div>
+            </div>
+            <div id="search-grid" class="card-grid-3d grid grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3 px-5 pt-6 pb-10"></div>
+        </main>
+
+        <!-- 5. PROFILE VIEW -->
+        <main id="view-profile" class="app-view !pt-0">
+            <!-- Custom Header for Profile Tab -->
+            <div class="flex items-center justify-between pt-[80px] px-5 pb-3 sticky top-0 bg-[#000] z-20">
+                <h1 class="text-2xl font-bold text-white tracking-tight">Profile & Settings</h1>
+                <button onclick="openSettingsMenu()" class="text-white p-2 active:scale-95 transition">
+                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+                </button>
+            </div>
+
+            <!-- Tiny Profile Switcher at the Top -->
+            <div class="px-5 pb-4 w-full flex items-center gap-3 overflow-x-auto no-scrollbar border-b border-white/10" id="profile-switcher-container">
+                <!-- JS populates tiny avatars here -->
+            </div>
+
+            <!-- Big Active Profile in Center -->
+            <div class="flex flex-col items-center justify-center w-full mt-12 px-5 pb-20" id="active-profile-container">
+                <!-- JS populates massive avatar here -->
+            </div>
+        </main>
+
+        <!-- HORIZONTAL BOTTOM NAV -->
+        <nav class="glass-nav z-50 flex justify-between items-center px-4 text-[10px] font-medium h-[85px] pb-safe border-t border-white/10" id="main-bottom-nav">
+            <div onclick="switchTab('home', this)" id="nav-home" class="nav-item active">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg><span>Trending</span>
+            </div>
+            <div onclick="switchTab('movies', this)" id="nav-movies" class="nav-item">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18"></rect><line x1="7" y1="2" x2="7" y2="22"></line><line x1="17" y1="2" x2="17" y2="22"></line><line x1="2" y1="12" x2="22" y2="12"></line><line x1="2" y1="7" x2="7" y2="7"></line><line x1="2" y1="17" x2="7" y2="17"></line><line x1="17" y1="17" x2="22" y2="17"></line><line x1="17" y1="7" x2="22" y2="7"></line></svg><span>Movies</span>
+            </div>
+            <div onclick="switchTab('series', this)" id="nav-series" class="nav-item">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="2" y="7" width="20" height="15" rx="2" ry="2"></rect><polyline points="17 2 12 7 7 2"></polyline></svg><span>Web Series</span>
+            </div>
+            <div onclick="switchTab('favourites', this)" id="nav-favourites" class="nav-item">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg><span>Favourites</span>
+            </div>
+            <div onclick="switchTab('profile', this)" id="nav-profile" class="nav-item">
+                <div class="w-6 h-6 rounded-md overflow-hidden border border-gray-500"><img id="nav-avatar" src="" class="w-full h-full object-cover"></div><span>Profile</span>
+            </div>
+        </nav>
+    </div>
+
+    <!-- SETTINGS / THREE LINES SLIDER MENU -->
+    <div id="settings-menu" class="hidden fixed inset-0 z-[150] bg-black/60 backdrop-blur-sm flex justify-end">
+        <div class="w-full max-w-sm h-full bg-[#111] border-l border-white/10 shadow-2xl flex flex-col transform translate-x-full transition-transform duration-300 ease-in-out" id="settings-drawer">
+            <div class="pt-safe px-5 pb-4 border-b border-white/10 flex items-center justify-between mt-10">
+                <h2 class="text-xl font-bold text-white">Settings</h2>
+                <button onclick="closeSettingsMenu()" class="p-2 bg-white/10 rounded-full text-white active:scale-95"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
+            </div>
+            <div class="flex-1 overflow-y-auto px-5 py-6 flex flex-col gap-3">
+                <button onclick="openAccountSettings()" class="flex items-center justify-between bg-white/5 hover:bg-white/10 p-4 rounded-xl transition active:scale-[0.98]">
+                    <div class="flex items-center gap-4 text-white"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg> <span class="font-bold">Account Settings</span></div>
+                </button>
+                <button onclick="openPrivacySettings()" class="flex items-center justify-between bg-white/5 hover:bg-white/10 p-4 rounded-xl transition active:scale-[0.98]">
+                    <div class="flex items-center gap-4 text-white"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg> <span class="font-bold">Privacy & Data Settings</span></div>
+                </button>
+                <button onclick="openSubModal()" id="menu-upgrade-btn" class="flex items-center justify-between bg-gradient-to-r from-amber-500/20 to-yellow-600/20 border border-yellow-500/30 p-4 rounded-xl transition active:scale-[0.98]">
+                    <div class="flex items-center gap-4 text-yellow-500"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M2 22h20V20H2v2zm1-5h18l2-12-6 5-5-8-5 8-6-5 2 12z"/></svg> <span class="font-bold">Premium Plan</span></div>
+                </button>
+            </div>
+            <div class="p-5 border-t border-white/10 mb-safe">
+                <button onclick="firebaseLogout()" class="w-full bg-[#E50914] text-white py-3.5 rounded-xl font-bold active:scale-95 transition flex items-center justify-center gap-2"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg> Sign Out</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ACCOUNT SETTINGS MODAL -->
+    <div id="account-settings-modal" class="hidden fixed inset-0 z-[200] bg-[#f5f5f7] flex-col px-5 pb-safe pt-12 overflow-y-auto">
+        <div class="flex items-center justify-between mb-8 mt-10 sticky top-10 bg-[#f5f5f7] z-10 pb-4 border-b border-gray-200">
+            <h2 class="text-3xl font-black text-black tracking-tight">Account Settings</h2>
+            <button onclick="closeAccountSettings()" class="text-black p-2.5 bg-gray-200 hover:bg-gray-300 rounded-full active:scale-95 transition">X</button>
+        </div>
+        <div class="flex flex-col gap-6 w-full max-w-md mx-auto pb-20">
+            <div class="bg-white p-5 rounded-2xl border border-gray-200 shadow-md">
+                <h3 class="font-bold mb-3 text-sm text-gray-500 uppercase tracking-widest">Change Username</h3>
+                <input type="text" id="acc-username" placeholder="New username" class="w-full bg-gray-50 text-black px-4 py-3 rounded-xl outline-none border border-gray-200 mb-4 focus:border-[#E50914] transition-colors">
+                <button onclick="updateAccount('username')" class="w-full bg-black text-white py-3 rounded-xl font-bold text-sm hover:bg-gray-800 transition">Update Username</button>
+            </div>
+            <div class="bg-white p-5 rounded-2xl border border-gray-200 shadow-md">
+                <h3 class="font-bold mb-3 text-sm text-gray-500 uppercase tracking-widest">Change Email</h3>
+                <input type="email" id="acc-email" placeholder="New email" class="w-full bg-gray-50 text-black px-4 py-3 rounded-xl outline-none border border-gray-200 mb-4 focus:border-[#E50914] transition-colors">
+                <button onclick="updateAccount('email')" class="w-full bg-black text-white py-3 rounded-xl font-bold text-sm hover:bg-gray-800 transition">Update Email</button>
+            </div>
+            <div class="bg-white p-5 rounded-2xl border border-gray-200 shadow-md">
+                <h3 class="font-bold mb-3 text-sm text-gray-500 uppercase tracking-widest">Change Password</h3>
+                <input type="password" id="acc-password" placeholder="New password" class="w-full bg-gray-50 text-black px-4 py-3 rounded-xl outline-none border border-gray-200 mb-4 focus:border-[#E50914] transition-colors">
+                <button onclick="updateAccount('password')" class="w-full bg-[#E50914] text-white py-3 rounded-xl font-bold text-sm hover:bg-red-700 transition">Update Password</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- PRIVACY & DATA SETTINGS MODAL -->
+    <div id="privacy-settings-modal" class="hidden fixed inset-0 z-[200] bg-white flex-col overflow-y-auto">
+        <div class="bg-black text-white h-[60px] pt-safe flex items-center px-4 sticky top-0 z-20 mt-10">
+            <button onclick="closePrivacySettings()" class="text-white p-2 mr-4 active:scale-95"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg></button>
+            <h1 class="text-xl font-black text-[#E50914] flex-1 text-center pr-10">NETFILLA</h1>
+        </div>
+        <div class="px-5 pt-6 pb-20 max-w-lg mx-auto w-full text-black bg-white">
+            <button onclick="closePrivacySettings()" class="mb-6"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg></button>
+            <h1 class="text-[32px] font-bold leading-tight tracking-tight mb-2 text-gray-900">Manage privacy and data settings</h1>
+            
+            <h2 class="text-[15px] text-gray-700 mb-3 mt-8">Viewing Privacy</h2>
+            <div class="border border-gray-300 rounded-lg overflow-hidden mb-8 shadow-sm">
+                <div class="flex items-center p-4 border-b border-gray-300 bg-white hover:bg-gray-50 cursor-pointer transition">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#4b5563" stroke-width="1.5" class="mr-4"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+                    <div class="flex-1">
+                        <h3 class="text-[15px] font-bold text-gray-900">Profile Lock</h3>
+                        <p class="text-[13px] text-gray-500 mt-0.5">Require a PIN to access profiles</p>
+                    </div>
+                </div>
+                <div class="flex items-center p-4 bg-white hover:bg-gray-50 cursor-pointer transition">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#4b5563" stroke-width="1.5" class="mr-4"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+                    <div class="flex-1">
+                        <h3 class="text-[15px] font-bold text-gray-900">Viewing activity</h3>
+                        <p class="text-[13px] text-gray-500 mt-0.5">Manage your watch history and ratings</p>
+                    </div>
+                </div>
+            </div>
+
+            <h2 class="text-[15px] text-gray-700 mb-3">Data Privacy</h2>
+            <div class="border border-gray-300 rounded-lg p-5 shadow-sm bg-white">
+                <div class="flex items-start justify-between mb-3">
+                    <h3 class="text-[15px] font-bold text-gray-900 pr-4 leading-snug">Allow matched identifier communications</h3>
+                    <div class="relative inline-block w-12 mr-2 align-middle select-none">
+                        <input type="checkbox" name="toggle" id="matched-toggle" class="toggle-checkbox absolute block w-6 h-6 rounded-full bg-white border-4 appearance-none cursor-pointer" checked/>
+                        <label for="matched-toggle" class="toggle-label block overflow-hidden h-6 rounded-full bg-gray-300 cursor-pointer"></label>
+                        <div class="toggle-dot absolute flex items-center justify-center pointer-events-none">
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#4f46e5" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" class="check-icon opacity-100 transition-opacity"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                        </div>
+                    </div>
+                </div>
+                <p class="text-[13px] text-gray-600 leading-relaxed mb-6">Use privacy protected contact information to display relevant marketing on third party services.</p>
+                <button class="w-full py-2.5 bg-white border border-gray-300 text-[#E50914] font-bold rounded shadow-sm hover:bg-gray-50 active:bg-gray-100 transition text-[15px]">Opt Out of All</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- PREMIUM PLAN MODAL -->
+    <div id="sub-modal" class="hidden fixed inset-0 z-[600] bg-black/70 flex-col items-center justify-center px-4 backdrop-blur-sm">
+        <div class="bg-white rounded-[24px] w-full max-w-sm p-6 relative shadow-[0_20px_50px_rgba(0,0,0,0.5)] animate-scale-up">
+            <button onclick="closeSubModal()" class="absolute top-4 right-4 text-gray-400 hover:text-black font-bold p-2 bg-gray-100 rounded-full active:scale-95 transition">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+            </button>
+            <div class="flex items-center gap-3 mb-4 mt-1">
+                <div class="w-12 h-12 rounded-full bg-yellow-100 flex items-center justify-center shadow-inner"><svg width="24" height="24" viewBox="0 0 24 24" fill="#eab308"><path d="M2 22h20V20H2v2zm1-5h18l2-12-6 5-5-8-5 8-6-5 2 12z"/></svg></div>
+                <h2 class="text-2xl font-black text-black tracking-tight">Premium Plan</h2>
+            </div>
+            <p class="text-gray-600 text-[14px] font-medium mb-5 leading-relaxed">
+                You will get a premium plan, which will collect additional services. Select a duration below.
+            </p>
+            <div class="flex flex-col gap-2.5 mb-6">
+                <button class="w-full bg-gray-50 hover:bg-gray-100 border border-gray-200 text-black py-3 px-4 rounded-xl font-bold flex items-center justify-between transition-colors text-sm shadow-sm">
+                    <span>🎬 Ultra HD Streaming</span><span class="text-[10px] bg-green-100 text-green-700 px-2 py-1 rounded-full uppercase tracking-wider font-black">Active</span>
+                </button>
+                <button class="w-full bg-gray-50 hover:bg-gray-100 border border-gray-200 text-black py-3 px-4 rounded-xl font-bold flex items-center justify-between transition-colors text-sm shadow-sm">
+                    <span>🚫 Ad-Free Servers</span><span class="text-[10px] bg-green-100 text-green-700 px-2 py-1 rounded-full uppercase tracking-wider font-black">Active</span>
+                </button>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+                <button onclick="selectPlan('1 Month Premium', 100)" class="bg-[#E50914] text-white py-3.5 rounded-xl font-black text-sm shadow-[0_4px_15px_rgba(229,9,20,0.3)] hover:scale-[1.02] active:scale-95 transition-all">
+                    1 Month<br><span class="text-xs font-medium opacity-80">100 PKR</span>
+                </button>
+                <button onclick="selectPlan('1 Year Premium', 1000)" class="bg-black text-white py-3.5 rounded-xl font-black text-sm shadow-[0_4px_15px_rgba(0,0,0,0.3)] hover:scale-[1.02] active:scale-95 transition-all">
+                    1 Year<br><span class="text-xs font-medium opacity-80">1000 PKR</span>
+                </button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- PAYMENT MODAL -->
+    <div id="payment-modal" class="hidden fixed inset-0 z-[650] bg-black/95 flex-col items-center justify-center px-4 backdrop-blur-2xl">
+        <button onclick="closePaymentModal()" class="absolute top-16 right-6 text-white p-2.5 bg-white/5 rounded-full border border-white/10">X</button>
+        <div class="bg-[#111] border border-white/10 rounded-3xl p-8 w-full max-w-sm text-center shadow-2xl relative mt-10">
+            <h2 class="text-2xl font-black text-white mb-3 mt-2 tracking-tight">Complete Payment</h2>
+            <p class="text-gray-400 text-[14px] mb-8 leading-relaxed font-light">Send <strong id="pay-amount" class="text-yellow-500 font-black text-lg">XX PKR</strong> via EasyPaisa to account below.</p>
+            <div class="bg-[#1a1a1a] p-5 rounded-2xl border border-white/5 mb-8 text-left shadow-inner"><p class="text-gray-500 text-[11px] mb-1 font-bold">Title</p><p class="text-white font-bold text-[18px]">Abdul Moiz Khokhar</p><p class="text-gray-500 text-[11px] mt-3 mb-1 font-bold">Account Number</p><p class="text-green-500 font-black text-[24px]">0370 4971063</p></div>
+            <button onclick="sendWhatsApp()" class="w-full bg-[#25D366] text-white py-4 rounded-2xl font-bold flex items-center justify-center gap-3">Send Screenshot</button>
+        </div>
+    </div>
+
+    <!-- AVATAR FINDER -->
+    <div id="avatar-modal" class="hidden fixed inset-0 z-[250] bg-[#050505] flex-col overflow-hidden">
+        <div class="fixed top-0 w-full pt-safe px-5 pb-4 z-20 bg-[rgba(5,5,5,0.9)] backdrop-blur-xl border-b border-white/5 mt-10">
+            <div class="flex items-center gap-4">
+                <button onclick="closeAvatarSelector()" class="text-white p-2 bg-white/5 rounded-full">X</button>
+                <h2 class="text-2xl font-bold text-white tracking-tight" id="avatar-modal-title">Select Avatar</h2>
+            </div>
+            <div class="search-box flex items-center rounded-xl px-4 py-3 mt-4">
+                <input type="text" id="avatar-search-input" placeholder="Search character (e.g., Batman, Joker)..." class="bg-transparent border-none outline-none text-white text-[14px] w-full ml-3 font-medium">
+            </div>
+        </div>
+        <div class="flex-1 w-full pt-[160px] overflow-y-auto px-5 pb-10 mt-10" id="avatar-content-area">
+            <div id="avatar-media-grid" class="grid grid-cols-3 gap-3"></div>
+            <div id="avatar-characters-grid" class="grid grid-cols-3 gap-5 mt-2"></div>
+        </div>
+    </div>
+
+    <!-- DETAILS MODAL -->
+    <div id="details-modal" class="hidden fixed inset-0 z-[60] bg-[#000] flex-col overflow-y-auto pb-24 scroll-smooth">
+        <div class="fixed top-0 w-full pt-safe px-5 h-[80px] flex items-center justify-between z-20 bg-gradient-to-b from-[rgba(0,0,0,0.9)] to-transparent mt-10">
+            <button onclick="closeDetails()" class="text-white bg-black/40 p-2.5 rounded-full backdrop-blur-xl border border-white/10 active:scale-95"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
+            <button onclick="watchTrailer(currentDetailMovieId)" id="trailer-btn" class="hidden text-sm font-bold bg-white/10 backdrop-blur-md border border-white/20 px-4 py-2 rounded-full text-white active:scale-95 flex items-center gap-2"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg> Trailer</button>
+        </div>
+        <div class="relative w-full aspect-[4/5] md:aspect-video bg-black mt-10"><img id="detail-backdrop" src="" class="w-full h-full object-cover opacity-60" /><div class="absolute inset-0 bg-gradient-to-t from-[#000] via-[#000]/60 to-transparent"></div></div>
+        <div class="px-5 -mt-32 relative z-10 flex flex-col gap-4 max-w-4xl mx-auto w-full">
+            <div class="flex items-end gap-3 flex-wrap">
+                <h2 id="detail-title" class="text-4xl md:text-5xl font-black text-white leading-tight tracking-tighter drop-shadow-lg">Title</h2>
+            </div>
+            <div class="flex gap-3 mt-2">
+                <button onclick="playMovie(currentDetailMovieId)" class="flex-1 bg-white btn-glow text-black py-3.5 rounded-xl font-bold flex items-center justify-center gap-2 active:scale-95 transition text-[15px]"><svg width="22" height="22" viewBox="0 0 24 24" fill="black"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg> Play Now</button>
+                <button onclick="saveMovieToLibrary(currentDetailMovieId)" class="w-[60px] bg-[rgba(30,30,30,0.8)] border border-white/10 text-white rounded-xl font-bold flex items-center justify-center active:scale-95 transition backdrop-blur text-xl">+</button>
+            </div>
+            <p id="detail-overview" class="text-gray-400 text-[14px] md:text-[16px] leading-relaxed mt-3 font-light">Description...</p>
+            <div id="tv-controls" class="hidden mt-4 flex-col gap-3 p-5 bg-[#111] rounded-2xl border border-white/5 shadow-inner">
+                <h3 class="text-white font-bold text-[15px] flex items-center gap-2">Select Episode</h3>
+                <div class="flex gap-3 w-full">
+                    <select id="season-select" onchange="loadEpisodes(currentDetailMovieId, this.value)" class="bg-[#222] text-white text-sm rounded-xl px-4 py-3 w-1/3 outline-none border border-white/10 font-medium"></select>
+                    <select id="episode-select" class="bg-[#222] text-white text-sm rounded-xl px-4 py-3 w-2/3 outline-none border border-white/10 font-medium"></select>
+                </div>
+            </div>
+            <div class="mt-6"><h3 class="text-white font-bold text-[16px] mb-3">Top Cast</h3><div id="detail-cast" class="flex gap-4 overflow-x-auto pb-4 -mx-5 px-5 scroll-smooth no-scrollbar"></div></div>
+        </div>
+    </div>
+
+    <!-- PLAYER MODAL -->
+    <div id="player-modal" class="hidden fixed inset-0 z-[500] bg-black flex flex-col">
+        <div class="w-full h-[80px] pt-safe px-5 flex items-center justify-between bg-gradient-to-b from-black/90 to-transparent absolute top-0 z-30 pointer-events-none mt-10">
+            <div class="pointer-events-auto flex items-center gap-2 relative group">
+                <select id="server-select-top" onchange="changeServer(this.value)" class="bg-black/60 text-white border border-white/20 rounded-lg pl-3 pr-8 py-2 text-[13px] font-bold backdrop-blur-xl outline-none">
+                    <option value="autoembed">Server 1</option>
+                    <option value="vidlink">Server 2</option>
+                    <option value="embedsu">Server 3</option>
+                </select>
+            </div>
+            <button onclick="closePlayer()" class="text-white p-2.5 active:scale-95 transition pointer-events-auto bg-black/40 rounded-full backdrop-blur-xl border border-white/10">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+            </button>
+        </div>
+        <div class="flex-grow w-full h-full flex items-center justify-center bg-black pt-[80px] pb-safe z-10">
+            <iframe id="video-frame" class="w-full h-[80vh] md:h-full bg-black" src="" frameborder="0" allowfullscreen></iframe>
+        </div>
+    </div>
+
+    <!-- FIREBASE AND AUTH LOGIC -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+        import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged, signOut, updateProfile, updateEmail, updatePassword } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+        import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+        window.firebaseUpdateEmail = updateEmail;
+        window.firebaseUpdatePassword = updatePassword;
+
+        const app = initializeApp({ apiKey: "AIzaSyD4qx0cLM_sNiPVp5ktJgegYgs9eCwhT04", authDomain: "moizzflix.firebaseapp.com", projectId: "moizzflix" });
+        const auth = getAuth(app); 
+        window.firebaseDb = getFirestore(app); 
+        window.firebaseDoc = doc; 
+        window.firebaseSetDoc = setDoc; 
+        window.firebaseCurrentUser = null;
+
+        let isLoginMode = true; 
+        document.getElementById('auth-toggle-link').addEventListener('click', (e) => {
+            e.preventDefault(); isLoginMode = !isLoginMode; document.getElementById('auth-fullname').classList.toggle('hidden', isLoginMode); document.getElementById('auth-fullname').required = !isLoginMode;
+            document.getElementById('auth-title').innerText = isLoginMode ? "Sign In" : "Sign Up"; document.getElementById('auth-btn').innerText = isLoginMode ? "Sign In" : "Create Studio Account"; document.getElementById('auth-toggle-text').innerText = isLoginMode ? "New to NetFilla?" : "Already have an account?"; document.getElementById('auth-toggle-link').innerText = isLoginMode ? "Sign up now." : "Sign in.";
+        });
+
+        window.showCustomAlert = function(t, m, type = 'error') { 
+            const modal = document.getElementById('custom-alert'); 
+            document.getElementById('custom-alert-title').innerText = t; 
+            document.getElementById('custom-alert-message').innerText = m; 
+            
+            const iconWrap = document.getElementById('custom-alert-icon');
+            if(type === 'error') iconWrap.className = "w-16 h-16 mx-auto rounded-full flex items-center justify-center mb-5 bg-red-500/20 text-red-500 border border-red-500/50";
+            else if(type === 'success') iconWrap.className = "w-16 h-16 mx-auto rounded-full flex items-center justify-center mb-5 bg-green-500/20 text-green-500 border border-green-500/50";
+            else iconWrap.className = "w-16 h-16 mx-auto rounded-full flex items-center justify-center mb-5 bg-yellow-500/20 text-yellow-500 border border-yellow-500/50";
+            
+            modal.classList.remove('hidden'); modal.classList.add('flex'); 
+            setTimeout(() => { document.getElementById('custom-alert-box').classList.remove('scale-95', 'opacity-0'); document.getElementById('custom-alert-box').classList.add('scale-100', 'opacity-100'); }, 10);
+        }
+        window.closeCustomAlert = function() { 
+            document.getElementById('custom-alert-box').classList.remove('scale-100', 'opacity-100'); document.getElementById('custom-alert-box').classList.add('scale-95', 'opacity-0');
+            setTimeout(() => { document.getElementById('custom-alert').classList.add('hidden'); document.getElementById('custom-alert').classList.remove('flex'); }, 200);
+        }
+
+        document.getElementById('auth-form').addEventListener('submit', async (e) => {
+            e.preventDefault(); 
+            const email = document.getElementById('auth-email').value.trim(); 
+            const password = document.getElementById('auth-password').value; 
+            const authBtn = document.getElementById('auth-btn');
+            authBtn.disabled = true;
+
+            try {
+                if (isLoginMode) { 
+                    authBtn.innerText = "Authenticating..."; 
+                    await signInWithEmailAndPassword(auth, email, password); 
+                } else {
+                    authBtn.innerText = "Creating Account..."; 
+                    const fullName = document.getElementById('auth-fullname').value.trim();
+                    const cred = await createUserWithEmailAndPassword(auth, email, password); 
+                    await updateProfile(cred.user, { displayName: fullName });
+                    
+                    try { 
+                        await setDoc(doc(window.firebaseDb, "users", cred.user.uid), { 
+                            fullName, email, plan: "Free", profiles: window.savedProfiles 
+                        }); 
+                    } catch (fsErr) {
+                        console.warn("Firestore Document creation skipped.");
+                    }
+                }
+            } catch (err) { 
+                let errorMsg = err.message;
+                if(err.code === 'auth/invalid-credential') errorMsg = "Incorrect email or password.";
+                if(err.code === 'auth/email-already-in-use') errorMsg = "An account with this email already exists.";
+                if(err.code === 'auth/weak-password') errorMsg = "Password should be at least 6 characters.";
+                
+                window.showCustomAlert("Authentication Failed", errorMsg, "error"); 
+                authBtn.innerText = isLoginMode ? "Sign In" : "Create Studio Account"; 
+                authBtn.disabled = false; 
+            }
+        });
+
+        let hasHandledInitialAuth = false;
+
+        onAuthStateChanged(auth, (user) => {
+            window.firebaseCurrentUser = user;
+            if (user) {
+                if (document.getElementById('acc-username')) document.getElementById('acc-username').value = user.displayName || "";
+                if (document.getElementById('acc-email')) document.getElementById('acc-email').value = user.email || "";
+
+                onSnapshot(doc(window.firebaseDb, "users", user.uid), (docSnap) => {
+                    if (docSnap.exists()) {
+                        const d = docSnap.data();
+                        if (d.profiles && Array.isArray(d.profiles)) {
+                            window.savedProfiles = d.profiles;
+                            localStorage.setItem('netfilla_profiles', JSON.stringify(window.savedProfiles));
+                            if (!document.getElementById('profile-gate').classList.contains('hidden')) window.showProfileGate();
+                            else if (document.getElementById('view-profile').classList.contains('active')) window.renderProfileManagement();
+                        }
+                    } else {
+                        window.syncProfilesToFirebase(window.savedProfiles);
+                    }
+                });
+
+                if (!hasHandledInitialAuth) {
+                    hasHandledInitialAuth = true;
+                    document.getElementById('auth-screen').classList.add('hidden');
+                    document.getElementById('intro-screen').style.display = 'none';
+                    window.showProfileGate();
+                }
+            } else {
+                hasHandledInitialAuth = false;
+            }
+        });
+
+        window.syncProfilesToFirebase = async function(profiles) {
+            localStorage.setItem('netfilla_profiles', JSON.stringify(profiles));
+            if (window.firebaseCurrentUser && window.firebaseDb) {
+                try {
+                    await window.firebaseSetDoc(window.firebaseDoc(window.firebaseDb, "users", window.firebaseCurrentUser.uid), { profiles: profiles }, { merge: true });
+                } catch(e) {}
+            }
+        }
+
+        window.firebaseLogout = function() {
+            if(confirm("Are you sure you want to sign out?")) {
+                signOut(auth).catch(()=>{}); 
+                window.firebaseCurrentUser = null; 
+                hasHandledInitialAuth = false;
+                document.getElementById('auth-form').reset();
+                window.closeSettingsMenu(); 
+                document.getElementById('main-app').classList.add('hidden'); 
+                document.getElementById('profile-gate').classList.add('hidden'); 
+                document.getElementById('auth-screen').classList.remove('hidden');
+            }
+        }
+    </script>
+    
+    <!-- MAIN APP LOGIC -->
+    <script>
+        function getStorage(k, def) { try { return localStorage.getItem(k) ? JSON.parse(localStorage.getItem(k)) : def; } catch(e) { return def; } }
+        function setStorage(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch(e) {} }
+
+        const API_KEY = "15d2ea6d0dc1d476efbca3eba2b9bbfb"; 
+        const IMG_URL = "https://image.tmdb.org/t/p/w500"; 
+        const BACKDROP_URL = "https://image.tmdb.org/t/p/w780";
+        
+        window.endpoints = { 
+            trending: `https://api.themoviedb.org/3/trending/all/day?api_key=${API_KEY}`, 
+            bollywood: `https://api.themoviedb.org/3/discover/movie?api_key=${API_KEY}&with_original_language=hi&sort_by=popularity.desc`, 
+            hollywood: `https://api.themoviedb.org/3/discover/movie?api_key=${API_KEY}&with_original_language=en&sort_by=popularity.desc`, 
+            pakistani: `https://api.themoviedb.org/3/discover/movie?api_key=${API_KEY}&with_original_language=ur&sort_by=popularity.desc`,
+            korean: `https://api.themoviedb.org/3/discover/movie?api_key=${API_KEY}&with_original_language=ko&sort_by=popularity.desc`,
+            indonesian: `https://api.themoviedb.org/3/discover/movie?api_key=${API_KEY}&with_original_language=id&sort_by=popularity.desc`,
+            southindian: `https://api.themoviedb.org/3/discover/movie?api_key=${API_KEY}&with_original_language=te|ta|ml|kn&sort_by=popularity.desc`,
+            action: `https://api.themoviedb.org/3/discover/movie?api_key=${API_KEY}&with_genres=28&sort_by=popularity.desc`, 
+            seriesTrending: `https://api.themoviedb.org/3/trending/tv/day?api_key=${API_KEY}`, 
+            seriesNetflix: `https://api.themoviedb.org/3/discover/tv?api_key=${API_KEY}&with_networks=213&sort_by=popularity.desc`,
+            seriesPrime: `https://api.themoviedb.org/3/discover/tv?api_key=${API_KEY}&with_networks=1024&sort_by=popularity.desc`,
+            seriesDisney: `https://api.themoviedb.org/3/discover/tv?api_key=${API_KEY}&with_networks=2739&sort_by=popularity.desc`,
+            seriesApple: `https://api.themoviedb.org/3/discover/tv?api_key=${API_KEY}&with_networks=2552&sort_by=popularity.desc`,
+            seriesHulu: `https://api.themoviedb.org/3/discover/tv?api_key=${API_KEY}&with_networks=453&sort_by=popularity.desc`,
+            seriesHBO: `https://api.themoviedb.org/3/discover/tv?api_key=${API_KEY}&with_networks=49|3186&sort_by=popularity.desc`
+        };
+
+        const globalMovieData = {}; let currentDetailMovieId = null; let currentPlayingMovieId = null; let homeHeroMovieId = null; let seriesHeroMovieId = null; let heroCarouselIntervals = {};
+        window.pagination = { url: '', page: 1, gridId: '', isLoading: false };
+        const DEFAULT_AVATAR_1 = "https://image.tmdb.org/t/p/w500/74xTEgt7R36Fpooo50r9T25onhq.jpg";
+        
+        let myFavourites = getStorage('netfilla_favourites', []); 
+        let watchHistory = [];
+        window.savedProfiles = getStorage('netfilla_profiles', [ { id: 1, name: 'Main User', avatarUrl: DEFAULT_AVATAR_1, pin: "" } ]); 
+        let activeProfileId = parseInt(localStorage.getItem('netfilla_active_profile')) || window.savedProfiles[0].id; 
+        
+        function getActiveProfile() { return window.savedProfiles.find(p => p.id === activeProfileId) || window.savedProfiles[0]; }
+        
+        window.loadProfileData = function() { 
+            const profile = getActiveProfile(); 
+            document.getElementById('nav-avatar').src = profile.avatarUrl || DEFAULT_AVATAR_1; 
+            localStorage.setItem('netfilla_active_profile', activeProfileId); 
+            myFavourites = getStorage(`netfilla_favourites_${activeProfileId}`, myFavourites);
+            window.loadHistory();
+        }
+
+        window.loadHistory = function() {
+            watchHistory = getStorage(`netfilla_history_${activeProfileId}`, []);
+            const container = document.getElementById('continue-watching-container');
+            const grid = document.getElementById('history-grid');
+            if(watchHistory.length > 0) {
+                container.classList.remove('hidden');
+                grid.innerHTML = "";
+                watchHistory.forEach(m => {
+                    grid.innerHTML += `
+                    <div class="min-w-[130px] w-[130px] cursor-pointer group flex-shrink-0 relative" onclick="showMovieDetails(${m.id})">
+                        <div class="relative w-full aspect-video rounded-md overflow-hidden border border-white/10 group-hover:scale-105 transition-transform bg-[#111]">
+                            <img src="${BACKDROP_URL + (m.backdrop_path || m.poster_path)}" class="w-full h-full object-cover">
+                            <div class="absolute inset-0 bg-black/40 group-hover:bg-black/10 transition flex items-center justify-center">
+                                <svg width="30" height="30" viewBox="0 0 24 24" fill="white" class="opacity-80"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+                            </div>
+                            <div class="absolute bottom-0 left-0 h-1 bg-[#E50914]" style="width: ${Math.floor(Math.random() * 50 + 30)}%;"></div>
+                        </div>
+                        <p class="text-white text-[11px] mt-2 font-medium truncate w-full px-1 text-center">${m.title || m.name}</p>
+                    </div>`;
+                });
+            } else {
+                container.classList.add('hidden');
+            }
+        }
+
+        window.addToHistory = function(id) {
+            const m = globalMovieData[id];
+            if(!m) return;
+            watchHistory = watchHistory.filter(x => x.id !== id);
+            watchHistory.unshift(m);
+            if(watchHistory.length > 15) watchHistory.pop();
+            setStorage(`netfilla_history_${activeProfileId}`, watchHistory);
+            window.loadHistory();
+        }
+        
+        window.showProfileGate = function() {
+            document.getElementById('main-app').classList.add('hidden');
+            document.getElementById('profile-gate').classList.remove('hidden');
+            document.getElementById('profile-gate').classList.add('flex');
+            const container = document.getElementById('gate-profiles-container');
+            container.innerHTML = "";
+            window.savedProfiles.forEach(p => {
+                const lockIcon = (p.pin && p.pin.length > 0) ? `<div class="absolute bottom-2 right-2 bg-black/80 p-1.5 rounded-full backdrop-blur-md border border-white/20"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg></div>` : "";
+                container.innerHTML += `
+                <div class="flex flex-col items-center gap-3 cursor-pointer group" onclick="handleProfileSelect(${p.id})">
+                    <div class="w-[100px] h-[100px] md:w-[140px] md:h-[140px] rounded-lg overflow-hidden border-2 border-transparent group-hover:border-white transition-colors duration-300 relative shadow-xl">
+                        <img src="${p.avatarUrl || DEFAULT_AVATAR_1}" class="w-full h-full object-cover">
+                        ${lockIcon}
+                    </div>
+                    <span class="text-gray-400 group-hover:text-white font-medium text-lg md:text-xl transition-colors">${p.name}</span>
+                </div>`;
+            });
+            container.innerHTML += `
+            <div class="flex flex-col items-center gap-3 cursor-pointer group" onclick="openEditProfile()">
+                <div class="w-[100px] h-[100px] md:w-[140px] md:h-[140px] rounded-lg border-2 border-dashed border-gray-600 group-hover:border-white flex items-center justify-center transition-colors">
+                    <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                </div>
+                <span class="text-gray-400 group-hover:text-white font-medium text-lg md:text-xl transition-colors">Add Profile</span>
+            </div>`;
+        }
+
+        window.currentPinProfileId = null;
+        window.handleProfileSelect = function(id) {
+            const p = window.savedProfiles.find(x => x.id === id);
+            if (p.pin && p.pin.length > 0) {
+                window.currentPinProfileId = id; document.getElementById('verify-profile-pin').value = '';
+                document.getElementById('pin-verify-modal').classList.remove('hidden'); document.getElementById('pin-verify-modal').classList.add('flex');
+            } else window.enterAppWithProfile(id);
+        }
+        window.closePinVerify = function() { document.getElementById('pin-verify-modal').classList.add('hidden'); document.getElementById('pin-verify-modal').classList.remove('flex'); }
+        
+        window.submitPinVerify = function() {
+            const p = window.savedProfiles.find(x => x.id === window.currentPinProfileId);
+            if (p.pin === document.getElementById('verify-profile-pin').value) { 
+                window.closePinVerify(); 
+                window.enterAppWithProfile(p.id); 
+                if (!document.getElementById('main-app').classList.contains('hidden')) { window.switchTab('home', document.getElementById('nav-home')); }
+            } 
+            else window.showCustomAlert("Incorrect PIN", "Please try again.", "error");
+        }
+        
+        window.enterAppWithProfile = function(id) {
+            activeProfileId = id; window.loadProfileData();
+            document.getElementById('profile-gate').classList.add('hidden'); document.getElementById('profile-gate').classList.remove('flex');
+            document.getElementById('main-app').classList.remove('hidden');
+            window.renderProfileManagement(); window.fetchMovies(window.endpoints.trending, 'home-grid', 'home');
+        }
+
+        window.switchProfileToGate = function() { document.getElementById('main-app').classList.add('hidden'); window.showProfileGate(); }
+
+        /* PROFILE MANAGEMENT (NEW BIG/SMALL LAYOUT) */
+        window.renderProfileManagement = function() {
+            const switcherContainer = document.getElementById('profile-switcher-container');
+            const activeContainer = document.getElementById('active-profile-container');
+            
+            switcherContainer.innerHTML = "";
+            activeContainer.innerHTML = "";
+
+            const activeProfile = window.savedProfiles.find(p => p.id === activeProfileId);
+            const otherProfiles = window.savedProfiles.filter(p => p.id !== activeProfileId);
+
+            // 1. Tiny Switcher Row (At the very top)
+            let switcherHTML = `<span class="text-[10px] text-gray-500 font-bold self-center mr-1 uppercase tracking-widest">Switch:</span>`;
+            
+            window.savedProfiles.forEach(p => {
+                const isAct = p.id === activeProfileId ? "border-[#E50914] scale-110" : "border-white/20 opacity-50 hover:opacity-100";
+                switcherHTML += `
+                    <div class="relative w-[38px] h-[38px] rounded-full overflow-hidden border-2 ${isAct} transition-all cursor-pointer flex-shrink-0" onclick="switchActiveProfileFromSettings(${p.id})">
+                        <img src="${p.avatarUrl || DEFAULT_AVATAR_1}" class="w-full h-full object-cover">
+                    </div>
+                `;
+            });
+            // Add Profile (Tiny Button)
+            switcherHTML += `
+                <div class="w-[38px] h-[38px] rounded-full border-2 border-dashed border-white/40 flex items-center justify-center cursor-pointer opacity-50 hover:opacity-100 flex-shrink-0 transition-opacity" onclick="openEditProfile()">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                </div>
+            `;
+            switcherContainer.innerHTML = switcherHTML;
+
+            // 2. Big Active Profile display
+            const activeLockIcon = (activeProfile.pin && activeProfile.pin.length > 0) ? `<div class="absolute bottom-3 right-3 bg-black p-2 rounded-full shadow-lg border border-white/20"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg></div>` : "";
+            
+            activeContainer.innerHTML = `
+            <div class="relative w-36 h-36 md:w-44 md:h-44 rounded-3xl overflow-hidden border-4 border-white/10 shadow-2xl mb-5">
+                <img src="${activeProfile.avatarUrl || DEFAULT_AVATAR_1}" class="w-full h-full object-cover">
+                ${activeLockIcon}
+            </div>
+            <h2 class="text-white text-3xl font-black tracking-tight mb-8 text-center">${activeProfile.name}</h2>
+            <button class="text-white bg-[#E50914] px-8 py-4 rounded-full shadow-[0_0_20px_rgba(229,9,20,0.4)] flex items-center gap-2.5 text-[15px] font-bold active:scale-95 transition-all hover:bg-red-700" onclick="openEditProfile(${activeProfile.id})">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path></svg>
+                Manage Profile
+            </button>
+            `;
+        }
+
+        window.switchActiveProfileFromSettings = function(id) {
+            if(id === activeProfileId) return; // Already active
+            const p = window.savedProfiles.find(x => x.id === id);
+            if (p.pin && p.pin.length > 0) {
+                window.currentPinProfileId = id; document.getElementById('verify-profile-pin').value = '';
+                document.getElementById('pin-verify-modal').classList.remove('hidden'); document.getElementById('pin-verify-modal').classList.add('flex');
+            } else {
+                window.enterAppWithProfile(id);
+                window.switchTab('home', document.getElementById('nav-home'));
+            }
+        }
+
+        window.editingProfileId = null;
+        window.openEditProfile = function(id = null) {
+            window.editingProfileId = id; const modal = document.getElementById('edit-profile-modal');
+            const title = document.getElementById('edit-profile-title'); const nameInp = document.getElementById('edit-profile-name'); const pinInp = document.getElementById('edit-profile-pin'); const avPreview = document.getElementById('edit-profile-avatar-preview'); const delBtn = document.getElementById('delete-profile-btn');
+            if (id) {
+                const p = window.savedProfiles.find(x => x.id === id); title.innerText = "Edit Profile"; nameInp.value = p.name; pinInp.value = p.pin || ''; avPreview.src = p.avatarUrl || DEFAULT_AVATAR_1; delBtn.classList.remove('hidden');
+                if(window.savedProfiles.length <= 1) delBtn.classList.add('hidden');
+            } else { title.innerText = "Add Profile"; nameInp.value = ""; pinInp.value = ""; avPreview.src = DEFAULT_AVATAR_1; delBtn.classList.add('hidden'); }
+            modal.classList.remove('hidden'); modal.classList.add('flex');
+        }
+        window.closeEditProfile = function() { document.getElementById('edit-profile-modal').classList.add('hidden'); document.getElementById('edit-profile-modal').classList.remove('flex'); }
+
+        window.saveEditedProfile = async function() {
+            const name = document.getElementById('edit-profile-name').value.trim(); const pin = document.getElementById('edit-profile-pin').value.trim(); const av = document.getElementById('edit-profile-avatar-preview').src;
+            if(!name) return window.showCustomAlert("Error", "Name cannot be empty.", "error");
+            if (window.editingProfileId) { const p = window.savedProfiles.find(x => x.id === window.editingProfileId); p.name = name; p.pin = pin; p.avatarUrl = av; } 
+            else window.savedProfiles.push({ id: Date.now(), name: name, pin: pin, avatarUrl: av });
+            if (window.syncProfilesToFirebase) await window.syncProfilesToFirebase(window.savedProfiles); window.closeEditProfile();
+            if (!document.getElementById('profile-gate').classList.contains('hidden')) window.showProfileGate(); else { window.renderProfileManagement(); window.loadProfileData(); }
+        }
+
+        window.deleteEditedProfile = async function() {
+            if(confirm("Delete this profile entirely?")) {
+                window.savedProfiles = window.savedProfiles.filter(x => x.id !== window.editingProfileId);
+                if (activeProfileId === window.editingProfileId) activeProfileId = window.savedProfiles[0].id;
+                if (window.syncProfilesToFirebase) await window.syncProfilesToFirebase(window.savedProfiles); window.closeEditProfile();
+                if (!document.getElementById('profile-gate').classList.contains('hidden')) window.showProfileGate(); else { window.renderProfileManagement(); window.loadProfileData(); }
+            }
+        }
+        
+        window.openAvatarSelector = function(isFromEdit = false) { document.getElementById('avatar-modal').classList.remove('hidden'); document.getElementById('avatar-modal').classList.add('flex'); if(document.getElementById('avatar-characters-grid').innerHTML === '') { window.loadAvatarCharacters(414906, 'movie'); } }
+        window.closeAvatarSelector = function() { document.getElementById('avatar-modal').classList.add('hidden'); document.getElementById('avatar-modal').classList.remove('flex'); }
+        
+        let avatarSearchTimeout = null; 
+        document.getElementById('avatar-search-input').addEventListener('input', function(e) {
+            clearTimeout(avatarSearchTimeout); const q = e.target.value.trim(); const grid = document.getElementById('avatar-media-grid'); document.getElementById('avatar-characters-grid').classList.add('hidden'); grid.classList.remove('hidden');
+            if(q.length > 0) {
+                avatarSearchTimeout = setTimeout(async () => { 
+                    try { 
+                        const res = await fetch(`https://api.themoviedb.org/3/search/multi?api_key=${API_KEY}&query=${encodeURIComponent(q)}`); const data = await res.json(); grid.innerHTML = ""; 
+                        data.results.forEach(m => { if((m.media_type === 'movie' || m.media_type === 'tv') && m.poster_path) grid.innerHTML += `<div class="cursor-pointer hover:scale-105 transition-transform" onclick="loadAvatarCharacters(${m.id}, '${m.media_type}')"><img src="${IMG_URL + m.poster_path}" class="w-full rounded-lg"></div>`; }); 
+                    } catch(e){} 
+                }, 600);
+            } else { grid.innerHTML = ""; }
+        });
+
+        window.loadAvatarCharacters = async function(id, type) {
+            document.getElementById('avatar-media-grid').classList.add('hidden'); const charGrid = document.getElementById('avatar-characters-grid'); charGrid.classList.remove('hidden'); charGrid.innerHTML = "<p class='text-gray-400 col-span-3 text-center'>Loading photos...</p>";
+            try { 
+                const res = await fetch(`https://api.themoviedb.org/3/${type}/${id}/credits?api_key=${API_KEY}`); const data = await res.json(); charGrid.innerHTML = ""; 
+                data.cast.filter(c => c.profile_path).slice(0, 24).forEach(c => { charGrid.innerHTML += `<div class="cursor-pointer transition hover:scale-105" onclick="setNewAvatar('${IMG_URL + c.profile_path}')"><img src="${IMG_URL + c.profile_path}" class="w-full aspect-[3/4] rounded-xl object-cover border border-white/10"><p class="text-[10px] text-gray-300 text-center mt-2 leading-tight">${c.name}</p></div>`; }); 
+            } catch(e) {}
+        }
+        window.setNewAvatar = function(url) { document.getElementById('edit-profile-avatar-preview').src = url; window.closeAvatarSelector(); }
+        
+        window.openSettingsMenu = function() {
+            const menu = document.getElementById('settings-menu'); const drawer = document.getElementById('settings-drawer');
+            menu.classList.remove('hidden'); setTimeout(() => drawer.classList.remove('translate-x-full'), 10);
+        }
+        window.closeSettingsMenu = function() {
+            const drawer = document.getElementById('settings-drawer'); drawer.classList.add('translate-x-full');
+            setTimeout(() => document.getElementById('settings-menu').classList.add('hidden'), 300);
+        }
+
+        window.openAccountSettings = function() { window.closeSettingsMenu(); document.getElementById('account-settings-modal').classList.remove('hidden'); document.getElementById('account-settings-modal').classList.add('flex'); }
+        window.closeAccountSettings = function() { document.getElementById('account-settings-modal').classList.add('hidden'); document.getElementById('account-settings-modal').classList.remove('flex'); }
+        
+        window.updateAccount = async function(type) {
+            const val = document.getElementById(`acc-${type}`).value.trim();
+            if (!val) return;
+            try {
+                if (type === 'username') {
+                    if (window.firebaseCurrentUser) { await window.updateProfile(window.firebaseCurrentUser, { displayName: val }); window.showCustomAlert("Success", "Username Updated.", "success"); }
+                }
+                else if (type === 'email') {
+                    if (window.firebaseCurrentUser && window.firebaseUpdateEmail) { await window.firebaseUpdateEmail(window.firebaseCurrentUser, val); window.showCustomAlert("Success", "Email Updated.", "success"); }
+                }
+                else if (type === 'password') {
+                    if (window.firebaseCurrentUser && window.firebaseUpdatePassword) { await window.firebaseUpdatePassword(window.firebaseCurrentUser, val); window.showCustomAlert("Success", "Password Updated.", "success"); }
+                }
+            } catch (err) { window.showCustomAlert("Failed", err.message, "error"); }
+        }
+
+        window.openPrivacySettings = function() { window.closeSettingsMenu(); document.getElementById('privacy-settings-modal').classList.remove('hidden'); document.getElementById('privacy-settings-modal').classList.add('flex'); }
+        window.closePrivacySettings = function() { document.getElementById('privacy-settings-modal').classList.add('hidden'); document.getElementById('privacy-settings-modal').classList.remove('flex'); }
+
+        let selectedPlanName = ""; let selectedPlanAmount = 0;
+        window.openSubModal = function() { window.closeSettingsMenu(); document.getElementById('sub-modal').classList.remove('hidden'); document.getElementById('sub-modal').classList.add('flex'); }
+        window.closeSubModal = function() { document.getElementById('sub-modal').classList.add('hidden'); document.getElementById('sub-modal').classList.remove('flex'); }
+        window.selectPlan = function(n, a) { selectedPlanName = n; selectedPlanAmount = a; document.getElementById('pay-amount').innerText = a + " PKR"; window.closeSubModal(); document.getElementById('payment-modal').classList.remove('hidden'); document.getElementById('payment-modal').classList.add('flex'); }
+        window.closePaymentModal = function() { document.getElementById('payment-modal').classList.add('hidden'); document.getElementById('payment-modal').classList.remove('flex'); }
+        window.sendWhatsApp = function() { window.open(`https://wa.me/923207171575?text=${encodeURIComponent(`Hello, I want to buy the ${selectedPlanName} for ${selectedPlanAmount} PKR.`)}`, '_blank'); window.closePaymentModal(); }
+
+        window.switchTab = function(tabId, btn) { 
+            if(btn) { document.querySelectorAll('#main-bottom-nav .nav-item').forEach(n => n.classList.remove('active')); btn.classList.add('active'); } 
+            document.querySelectorAll('.app-view').forEach(v => v.classList.remove('active')); 
+            document.getElementById(`view-${tabId}`).classList.add('active'); 
+            const h = document.getElementById('app-header'); 
+            if (tabId === 'profile' || tabId === 'search') h.classList.add('hidden'); else h.classList.remove('hidden'); 
+            
+            if (tabId === 'home') window.loadHistory();
+            if (tabId === 'favourites') window.loadFavouritesView(); 
+            if (tabId === 'search' && document.getElementById('search-grid').innerHTML === '') window.fetchMovies(window.endpoints.trending, 'search-grid', null); 
+            if (tabId === 'series' && document.getElementById('series-grid').innerHTML === '') window.fetchMovies(window.endpoints.seriesTrending, 'series-grid', null); 
+            if (tabId === 'movies' && document.getElementById('movies-grid').innerHTML === '') window.fetchMovies(window.endpoints.hollywood, 'movies-grid', null);
+        }
+        
+        window.setupHeroCarousel = function(movies, prefix) { 
+            if(heroCarouselIntervals[prefix]) clearInterval(heroCarouselIntervals[prefix]); 
+            const top = movies.slice(0, 5); let idx = 0; 
+            const updateHero = () => { 
+                if(!top[idx]) return; const m = top[idx]; 
+                document.getElementById(`${prefix}-hero-img`).src = BACKDROP_URL + m.backdrop_path; 
+                document.getElementById(`${prefix}-hero-title`).innerText = m.title || m.name; 
+                if(prefix === 'home') homeHeroMovieId = m.id; else seriesHeroMovieId = m.id; 
+            }; 
+            updateHero(); 
+            heroCarouselIntervals[prefix] = setInterval(() => { idx = (idx + 1) % top.length; updateHero(); }, 6000); 
+            return movies.slice(5); 
+        }
+        
+        window.fetchMovies = async function(url, targetGridId, heroPrefix = null, append = false) {
+            window.pagination.gridId = targetGridId; const grid = document.getElementById(targetGridId); 
+            if (!append) { 
+                grid.innerHTML = `<div class="col-span-full text-center py-10"><div class="animate-spin w-6 h-6 border-2 border-[#E50914] border-t-transparent rounded-full mx-auto"></div></div>`; 
+                window.pagination.page = 1; window.pagination.url = url; 
+            } 
+            window.pagination.isLoading = true;
+
+            try { 
+                const finalUrl = url.includes('?') ? `${url}&page=${window.pagination.page}` : `${url}?page=${window.pagination.page}`;
+                const res = await fetch(finalUrl); 
+                if (!res.ok) throw new Error("API Limit or Network Error");
+                const data = await res.json(); 
+                window.renderMovieCards(data.results, targetGridId, heroPrefix, append); 
+            } catch (error) { 
+                console.error("API Fetch Error:", error);
+                if (!append) grid.innerHTML = `<div class="col-span-full py-10 text-center text-gray-500 text-sm border border-white/5 rounded-xl bg-white/5 mx-2">Failed to load content. Please check your connection.</div>`; 
+            } finally { window.pagination.isLoading = false; }
+        }
+        
+        window.renderMovieCards = function(movies, gridId, heroPrefix, append = false) {
+            const grid = document.getElementById(gridId); if (!append) grid.innerHTML = ""; if(!movies || movies.length===0) return; 
+            if(heroPrefix && !append && movies.length > 5) { movies.forEach(m => { m.is_tv = !!m.first_air_date || !!m.name; globalMovieData[m.id] = m; }); movies = window.setupHeroCarousel(movies, heroPrefix); }
+            movies.forEach((m) => { if(!m.poster_path) return; m.is_tv = !!m.first_air_date || !!m.name; globalMovieData[m.id] = m; const ratingBadge = m.vote_average ? `<div class="rating-pill">★ ${m.vote_average.toFixed(1)}</div>` : ''; grid.innerHTML += `<div class="movie-card card-stagger cursor-pointer group" onclick="showMovieDetails(${m.id})"><img src="${IMG_URL + m.poster_path}" class="w-full aspect-[2/3] object-cover img-skeleton" loading="lazy" onload="this.classList.add('loaded')" onerror="this.classList.add('loaded')">${ratingBadge}<div class="card-overlay"><p class="text-white text-[12px] font-bold truncate w-full">${m.title || m.name}</p></div></div>`; });
+            window.revealStaggeredCards && window.revealStaggeredCards(grid);
+        }
+        
+        window.fetchCategory = function(k, btn, viewPrefix) { 
+            document.querySelectorAll(`#view-${viewPrefix} .category-btn`).forEach(b => b.classList.remove('active')); 
+            btn.classList.add('active'); 
+            document.getElementById(`${viewPrefix}-title`).innerHTML = btn.innerText; 
+            window.fetchMovies(window.endpoints[k], `${viewPrefix}-grid`, null); 
+        }
+        
+        let searchTimeoutApp = null; 
+        document.getElementById('search-input').addEventListener('input', function(e) { 
+            clearTimeout(searchTimeoutApp); const q = e.target.value.trim(); 
+            if(q.length > 0) { 
+                document.getElementById('search-grid').innerHTML = "<p class='col-span-full text-center py-5 text-gray-400'>Searching...</p>"; 
+                searchTimeoutApp = setTimeout(() => { window.fetchMovies(`https://api.themoviedb.org/3/search/multi?api_key=${API_KEY}&query=${encodeURIComponent(q)}`, 'search-grid', null); }, 600); 
+            } 
+        });
+        
+        window.saveMovieToLibrary = function(id) { if(!id) return; const m = globalMovieData[id]; if(!myFavourites.find(x => x.id === m.id)) { myFavourites.push(m); setStorage(`netfilla_favourites_${activeProfileId}`, myFavourites); window.showCustomAlert("Added", "Added to Favourites", "success"); } }
+        window.saveHeroMovie = function(type) { window.saveMovieToLibrary(type === 'home' ? homeHeroMovieId : seriesHeroMovieId); }
+        window.playHeroMovie = function(type) { window.playMovie(type === 'home' ? homeHeroMovieId : seriesHeroMovieId); }
+        window.loadFavouritesView = function() { myFavourites = getStorage(`netfilla_favourites_${activeProfileId}`, myFavourites); window.renderMovieCards(myFavourites, 'favourites-grid', null); }
+        window.clearFavourites = function() { if(confirm("Clear your favourites list?")) { localStorage.removeItem(`netfilla_favourites_${activeProfileId}`); myFavourites = []; window.loadFavouritesView(); } }
+        
+        window.loadSeasons = async function(tvId) { try { const res = await fetch(`https://api.themoviedb.org/3/tv/${tvId}?api_key=${API_KEY}`); const data = await res.json(); const sel = document.getElementById('season-select'); sel.innerHTML = ''; data.seasons.forEach(s => { if(s.season_number > 0) sel.innerHTML += `<option value="${s.season_number}">Season ${s.season_number}</option>`; }); if(data.seasons.length > 0) window.loadEpisodes(tvId, sel.value); } catch(e){} }
+        window.loadEpisodes = async function(tvId, sNum) { try { const res = await fetch(`https://api.themoviedb.org/3/tv/${tvId}/season/${sNum}?api_key=${API_KEY}`); const data = await res.json(); const sel = document.getElementById('episode-select'); sel.innerHTML = ''; data.episodes.forEach(e => { sel.innerHTML += `<option value="${e.episode_number}">Ep ${e.episode_number}</option>`; }); } catch(e){} }
+        window.watchTrailer = async function(id) { try { const m = globalMovieData[id]; const res = await fetch(`https://api.themoviedb.org/3/${m.is_tv?'tv':'movie'}/${id}/videos?api_key=${API_KEY}`); const data = await res.json(); const t = data.results.find(v => v.type === 'Trailer'); if(t) window.open(`https://www.youtube.com/watch?v=${t.key}`, '_blank'); } catch(e){} }
+        
+        window.showMovieDetails = async function(id) {
+            currentDetailMovieId = id; const m = globalMovieData[id]; 
+            document.getElementById('detail-backdrop').src = BACKDROP_URL + (m.backdrop_path||m.poster_path); document.getElementById('detail-title').innerText = m.title || m.name; document.getElementById('detail-overview').innerText = m.overview;
+            document.getElementById('trailer-btn').classList.remove('hidden'); const tvC = document.getElementById('tv-controls'); if(m.is_tv){ tvC.classList.remove('hidden'); tvC.classList.add('flex'); window.loadSeasons(id); } else { tvC.classList.add('hidden'); tvC.classList.remove('flex'); }
+            document.getElementById('details-modal').classList.remove('hidden'); document.getElementById('details-modal').classList.add('flex');
+            
+            const castDiv = document.getElementById('detail-cast'); castDiv.innerHTML = ''; const type = m.is_tv ? 'tv' : 'movie';
+            fetch(`https://api.themoviedb.org/3/${type}/${id}/credits?api_key=${API_KEY}`).then(res => res.json()).then(data => { if(data.cast) { data.cast.slice(0, 15).forEach(c => { if(c.profile_path) { castDiv.innerHTML += `<div class="flex flex-col items-center gap-1.5 min-w-[80px]"><img src="${IMG_URL + c.profile_path}" class="w-16 h-16 rounded-full object-cover border border-white/10"><span class="text-gray-300 text-[11px] text-center font-medium">${c.name}</span></div>`; } }); } }).catch(()=>{});
+        }
+        window.closeDetails = function() { document.getElementById('details-modal').classList.add('hidden'); document.getElementById('details-modal').classList.remove('flex'); }
+        
+        window.playMovie = function(id) {
+            if(!id) return; currentPlayingMovieId = id; window.changeServer('autoembed');
+            document.getElementById('player-modal').classList.remove('hidden');
+            window.addToHistory(id); 
+            window.saveMovieToLibrary(id);
+        }
+        
+        window.changeServer = function(type) {
+            const vf = document.getElementById('video-frame'); const m = globalMovieData[currentPlayingMovieId]; if(!m) return;
+            let s=1,e=1; if(m.is_tv){ s=document.getElementById('season-select').value||1; e=document.getElementById('episode-select').value||1; }
+            if(type==='autoembed') vf.src = m.is_tv ? `https://autoembed.co/tv/tmdb/${m.id}-${s}-${e}` : `https://autoembed.co/movie/tmdb/${m.id}`;
+            else if(type==='vidlink') vf.src = m.is_tv ? `https://vidlink.pro/tv/${m.id}/${s}/${e}` : `https://vidlink.pro/movie/${m.id}`;
+            else if(type==='embedsu') vf.src = m.is_tv ? `https://embed.su/embed/tv/${m.id}/${s}/${e}` : `https://embed.su/embed/movie/${m.id}`;
+        }
+        window.closePlayer = function() { document.getElementById('player-modal').classList.add('hidden'); document.getElementById('video-frame').src=""; }
+        
+        document.querySelectorAll('.app-view').forEach(v => { v.addEventListener('scroll', () => { if (v.scrollTop + v.clientHeight >= v.scrollHeight - 400 && !window.pagination.isLoading && window.pagination.url && window.pagination.gridId !== 'favourites-grid') { window.pagination.page++; window.fetchMovies(window.pagination.url, window.pagination.gridId, null, true); } }); });
+        
+        document.getElementById('enter-btn').addEventListener('click', () => { document.getElementById('intro-screen').style.display='none'; document.getElementById('auth-screen').classList.remove('hidden'); });
+    </script>
+
+    <!-- PREMIUM UI ENHANCEMENTS (visual layer only — no existing functionality touched) -->
+    <script>
+    (function() {
+        const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const hoverCapable = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+
+        // Staggered reveal for newly rendered movie cards
+        window.revealStaggeredCards = function(grid) {
+            if (!grid) return;
+            const cards = grid.querySelectorAll('.card-stagger:not(.card-in)');
+            cards.forEach((card, i) => {
+                if (reduceMotion) { card.classList.add('card-in'); return; }
+                card.style.transitionDelay = `${Math.min(i, 18) * 35}ms`;
+                requestAnimationFrame(() => requestAnimationFrame(() => card.classList.add('card-in')));
+            });
+        };
+
+        if (!hoverCapable || reduceMotion) return; // skip desktop-only flourishes on touch / reduced motion
+
+        // Ambient cursor glow
+        const glow = document.createElement('div');
+        glow.id = 'cursor-glow';
+        document.body.appendChild(glow);
+        window.addEventListener('mousemove', (e) => {
+            glow.style.opacity = '1';
+            glow.style.transform = `translate(${e.clientX}px, ${e.clientY}px) translate(-50%, -50%)`;
+        }, { passive: true });
+        window.addEventListener('mouseleave', () => { glow.style.opacity = '0'; });
+
+        // 3D tilt + rim-light on movie cards (event delegation, no markup/logic changes)
+        const rimColors = ['rgba(229,9,20,0.55)', 'rgba(229,185,78,0.5)', 'rgba(180,20,60,0.5)'];
+        document.addEventListener('mousemove', (e) => {
+            const card = e.target.closest('.movie-card');
+            if (!card) return;
+            const rect = card.getBoundingClientRect();
+            const px = (e.clientX - rect.left) / rect.width - 0.5;
+            const py = (e.clientY - rect.top) / rect.height - 0.5;
+            card.style.setProperty('--rx', `${px * 14}deg`);
+            card.style.setProperty('--ry', `${-py * 14}deg`);
+            if (!card.dataset.rim) { card.dataset.rim = rimColors[Math.floor(Math.random() * rimColors.length)]; card.style.setProperty('--rim-color', card.dataset.rim); }
+        }, { passive: true });
+        document.addEventListener('mouseleave', (e) => {
+            const card = e.target.closest && e.target.closest('.movie-card');
+            if (card) { card.style.setProperty('--rx', '0deg'); card.style.setProperty('--ry', '0deg'); }
+        }, true);
+
+        // Magnetic pull on primary CTA buttons
+        document.querySelectorAll('.btn-glow, .btn-glow-red').forEach((btn) => {
+            btn.addEventListener('mousemove', (e) => {
+                const rect = btn.getBoundingClientRect();
+                const x = (e.clientX - rect.left - rect.width / 2) * 0.12;
+                const y = (e.clientY - rect.top - rect.height / 2) * 0.25;
+                btn.style.transform = `translate(${x}px, ${y}px)`;
+            }, { passive: true });
+            btn.addEventListener('mouseleave', () => { btn.style.transform = ''; });
+        });
+
+        // Nav / header blur intensifies on scroll
+        const header = document.getElementById('app-header');
+        document.querySelectorAll('.app-view').forEach((view) => {
+            view.addEventListener('scroll', () => {
+                if (!header) return;
+                header.classList.toggle('nav-scrolled', view.scrollTop > 30);
+            }, { passive: true });
+        });
+    })();
+    </script>
+</body>
+</html>
